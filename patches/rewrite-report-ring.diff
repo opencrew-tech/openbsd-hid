@@ -31,9 +31,9 @@ Depending on device needs, there are different ways to address it :
 Index: sys/dev/usb/uhid.c
 ===================================================================
 RCS file: /cvs/src/sys/dev/usb/uhid.c,v
-diff -u -p -u -p -r1.91 uhid.c
---- sys/dev/usb/uhid.c	23 May 2024 03:21:09 -0000	1.91
-+++ sys/dev/usb/uhid.c	28 Dec 2024 17:03:09 -0000
+diff -u -p -r1.92 uhid.c
+--- sys/dev/usb/uhid.c	30 Dec 2024 02:46:00 -0000	1.92
++++ sys/dev/usb/uhid.c	31 Mar 2026 06:17:21 -0000
 @@ -151,7 +151,7 @@ uhid_detach(struct device *self, int fla
  		s = splusb();
  		if (--sc->sc_refcnt >= 0) {
@@ -167,7 +167,7 @@ diff -u -p -u -p -r1.91 uhid.c
  	return (error);
  }
  
-@@ -388,6 +399,7 @@ uhid_do_ioctl(struct uhid_softc *sc, u_l
+@@ -387,6 +398,7 @@ uhid_do_ioctl(struct uhid_softc *sc, u_l
  	case USB_GET_REPORT:
  	case USB_SET_REPORT:
  	case USB_GET_REPORT_ID:
@@ -175,21 +175,21 @@ diff -u -p -u -p -r1.91 uhid.c
  	default:
  		rc = uhidev_ioctl(&sc->sc_hdev, cmd, addr, flag, p);
  		if (rc == -1)
-@@ -433,7 +445,7 @@ filt_uhidread(struct knote *kn, long hin
+@@ -432,7 +444,7 @@ filt_uhidread(struct knote *kn, long hin
  {
  	struct uhid_softc *sc = (void *)kn->kn_hook;
  
 -	kn->kn_data = sc->sc_q.c_cc;
-+	kn->kn_data = sc->sc_ring.count;
++	kn->kn_data = sc->sc_hdev.sc_isize*sc->sc_ring.count;
  	return (kn->kn_data > 0);
  }
  
 Index: sys/dev/usb/uhid.h
 ===================================================================
 RCS file: /cvs/src/sys/dev/usb/uhid.h,v
-diff -u -p -u -p -r1.2 uhid.h
+diff -u -p -r1.2 uhid.h
 --- sys/dev/usb/uhid.h	23 Jan 2021 05:08:36 -0000	1.2
-+++ sys/dev/usb/uhid.h	28 Dec 2024 17:03:10 -0000
++++ sys/dev/usb/uhid.h	7 Nov 2025 18:36:24 -0000
 @@ -33,12 +33,24 @@
  
  #ifdef _KERNEL
@@ -216,4 +216,3 @@ diff -u -p -u -p -r1.2 uhid.h
  	struct selinfo sc_rsel;
  	u_char sc_state;		/* driver state */
  #define	UHID_ASLP	0x01		/* waiting for device data */
-

@@ -1,18 +1,17 @@
-Fix uhidev_set_report handling for input and feature reports.
+When the interface has an interrupt OUT pipe, uhidev_set_report()
+sends every report type over it, so feature reports set with
+USB_SET_REPORT never reach the device.
 
-Ensure that the output pipe is only used for output reports.
-
-Human Interface Devices (HID) Version 1.11
-* 6.2.2.5 Input, Output, and Feature Items / Remarks
-Output type reports can optionally be sent via an Interrupt Out pipe.
+HID 1.11 6.2.2.5 only allows output reports on the interrupt OUT
+pipe and feature reports go through the control pipe.
 
 Index: sys/dev/usb/uhidev.c
 ===================================================================
 RCS file: /cvs/src/sys/dev/usb/uhidev.c,v
-diff -u -p -u -p -r1.110 uhidev.c
---- sys/dev/usb/uhidev.c	23 May 2024 03:21:09 -0000	1.110
-+++ sys/dev/usb/uhidev.c	28 Dec 2024 17:03:10 -0000
-@@ -761,7 +761,7 @@ uhidev_set_report(struct uhidev_softc *s
+diff -u -p -r1.115 uhidev.c
+--- sys/dev/usb/uhidev.c	2 Nov 2026 18:15:52 -0000	1.115
++++ sys/dev/usb/uhidev.c	2 Dec 2026 17:14:41 -0000
+@@ -762,7 +762,7 @@ uhidev_set_report(struct uhidev_softc *sc, int type, i
  		memcpy(buf + 1, data, len - 1);
  	}
  
@@ -21,7 +20,7 @@ diff -u -p -u -p -r1.110 uhidev.c
  		usbd_setup_xfer(sc->sc_owxfer, sc->sc_opipe, 0, buf, len,
  		    USBD_SYNCHRONOUS | USBD_CATCH, 0, NULL);
  		if (usbd_transfer(sc->sc_owxfer)) {
-@@ -825,7 +825,7 @@ uhidev_set_report_async(struct uhidev_so
+@@ -826,7 +826,7 @@ uhidev_set_report_async(struct uhidev_softc *sc, int t
  		memcpy(buf, data, len);
  	}
  

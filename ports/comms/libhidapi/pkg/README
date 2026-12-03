@@ -2,11 +2,10 @@
 | Running ${PKGSTEM} on OpenBSD
 +-------------------------------------------------------------------------------
 
-libusb Workaround
-=================
+libusb backend
+==============
 
-*** WARNING ***
-libhidapi uses devel/libusb1 to communicate with USB HID devices. uhid(4) and
-uhidev(4) need to be disabled in the kernel (see config(8)) or the device will
-not be available to libusb. Note that this also deactivates other USB HIDs like
-USB keyboard and mouse.
+libhidapi uses uhid(4). Programs linked against libhidapi-libusb go
+through ugen(4) instead and cannot read devices attached to uhidev(4):
+those need uhidev(4) disabled in the kernel (see config(8)), which also
+disables USB keyboards and mice.

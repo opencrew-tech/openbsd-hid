@@ -21,6 +21,7 @@
 /* C */
 #include <stdlib.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 #include <locale.h>
 #include <ctype.h>
@@ -47,9 +48,13 @@ struct hid_device_ {
 	wchar_t *last_read_error_str;
 	struct hid_device_info *device_info;
 	size_t poll_handles_length;
-	struct pollfd poll_handles[UHID_MAX_REPORTS];
+	/* the uhid fds, then interrupt_pipe[0] */
+	struct pollfd poll_handles[UHID_MAX_REPORTS + 1];
+	int poll_report_ids[UHID_MAX_REPORTS];
 	int report_handles[UHID_MAX_REPORTS];
 	char path[USB_MAX_DEVNAMELEN];
+	int interrupt_pipe[2];
+	int interrupted;
 };
 
 struct hid_enumerate_data {
@@ -597,7 +602,7 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(
     unsigned short vendor_id, unsigned short product_id)
 {
 	int i, uhid, use_ucrd;
-	char * devpath;
+	char devpath[16];
 	struct hid_enumerate_data hed;
 	int lbus = -1, laddr = -1, lifaceno = -1;
 	int ifaceno;
@@ -612,10 +617,9 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(
 	hed.end = NULL;
 
 	for (i=0; i < UHID_MAX_DEVICES; i++) {
-		asprintf(&devpath, "/dev/uhid%d", i);
+		snprintf(devpath, sizeof(devpath), "/dev/uhid%d", i);
 		uhid = open(devpath, O_RDONLY | O_CLOEXEC);
 		if (uhid < 0) {
-			free(devpath);
 			continue;
 		}
 
@@ -733,7 +737,7 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 	int i, uhid, refifaceno, ifaceno;
 	struct usb_device_info refudi, udi;
 	hid_device *dev;
-	char *child_dev;
+	char child_dev[16];
 	int rep_id;
 	struct pollfd *ph;
 
@@ -750,6 +754,13 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 	dev->poll_handles_length = 0;
 	memset(dev->poll_handles, 0x00, sizeof(dev->poll_handles));
 	memset(dev->report_handles, 0xff, sizeof(dev->report_handles));
+
+	if (pipe2(dev->interrupt_pipe, O_NONBLOCK | O_CLOEXEC) == -1) {
+		register_global_error_format(
+		    "failed to create interrupt pipe: %s", strerror(errno));
+		free(dev);
+		return NULL;
+	}
 
 	uhid = open(path, O_RDONLY | O_CLOEXEC);
 	if (uhid < 0) {
@@ -776,7 +787,7 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 	close(uhid);
 
 	for (i = 0; i < UHID_MAX_DEVICES; i++) {
-		asprintf(&child_dev, "/dev/uhid%d", i);
+		snprintf(child_dev, sizeof(child_dev), "/dev/uhid%d", i);
 
 		uhid = open(child_dev, O_RDWR | O_CLOEXEC);
 		if (uhid == -1) {
@@ -812,21 +823,34 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 			close(uhid);
 			goto err;
 		}
-		if (dev->report_handles[rep_id] != 0xffffffff) {
+		if (rep_id < 0 || rep_id >= UHID_MAX_REPORTS ||
+		    dev->report_handles[rep_id] != -1) {
 			register_global_error_format(
-			    "%s: duplicate report id: %d", child_dev, rep_id);
+			    "%s: bad or duplicate report id: %d", child_dev,
+			    rep_id);
 			close(uhid);
 			goto err;
 		}
 
+		if (dev->poll_handles_length == 0)
+			dev->device_handle = uhid;
+		dev->poll_report_ids[dev->poll_handles_length] = rep_id;
 		ph = &dev->poll_handles[dev->poll_handles_length++];
 		ph->fd = uhid;
 		ph->events = POLLIN;
 		ph->revents = 0;
 		dev->report_handles[rep_id] = uhid;
-		if (!dev->device_handle)
-			dev->device_handle = uhid;
 	}
+
+	if (dev->poll_handles_length == 0) {
+		register_global_error_format("%s: no uhid device found", path);
+		goto err;
+	}
+
+	ph = &dev->poll_handles[dev->poll_handles_length];
+	ph->fd = dev->interrupt_pipe[0];
+	ph->events = POLLIN;
+	ph->revents = 0;
 
 	dev->blocking = 1;
 	dev->last_error_str = NULL;
@@ -839,6 +863,8 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 err:
 	for (i = 0; i < dev->poll_handles_length; i++)
 		close(dev->poll_handles[i].fd);
+	close(dev->interrupt_pipe[0]);
+	close(dev->interrupt_pipe[1]);
 	free(dev);
 	return NULL;
 }
@@ -873,14 +899,19 @@ int HID_API_EXPORT HID_API_CALL hid_write(hid_device *dev,
 int HID_API_EXPORT HID_API_CALL hid_read_timeout(hid_device *dev,
     unsigned char *data, size_t length, int milliseconds)
 {
-	int res;
+	int res, rep_id;
 	size_t i;
 	struct pollfd *ph;
 	ssize_t n;
 
 	register_device_read_error(dev, NULL);
 
-	res = poll(dev->poll_handles, dev->poll_handles_length, milliseconds);
+	if (length == 0)
+		return 0;
+
+	/* The interrupt pipe stays readable until hid_read_clear_interrupt(). */
+	res = poll(dev->poll_handles, dev->poll_handles_length + 1,
+	    milliseconds);
 	if (res == -1) {
 		register_device_read_error_format(dev,
 		    "error while polling: %s", strerror(errno));
@@ -890,6 +921,12 @@ int HID_API_EXPORT HID_API_CALL hid_read_timeout(hid_device *dev,
 	if (res == 0) {
 		/* Timeout, no data to read */
 		return 0;
+	}
+
+	if (dev->poll_handles[dev->poll_handles_length].revents & POLLIN) {
+		register_device_read_error(dev,
+		    "hid_read_timeout: operation interrupted");
+		return -1;
 	}
 
 	for (i = 0; i < dev->poll_handles_length; i++) {
@@ -905,18 +942,18 @@ int HID_API_EXPORT HID_API_CALL hid_read_timeout(hid_device *dev,
 			break;
 	}
 
-	res = 0;
-	for (i = 0; i < UHID_MAX_REPORTS; i++) {
-		if (dev->report_handles[i] == ph->fd) {
-			res = i;
-			break;
-		}
+	if (i == dev->poll_handles_length)
+		return 0;
+
+	/* The kernel strips the report ID, put it back for numbered reports. */
+	rep_id = dev->poll_report_ids[i];
+	if (rep_id != 0) {
+		if (length < 2)
+			return 0;
+		*data++ = (unsigned char)rep_id;
+		length--;
 	}
 
-	*data = (unsigned char)res;
-
-	length--;
-	data++;
 	n = read(ph->fd, data, length);
 
 	if (n == -1) {
@@ -925,7 +962,7 @@ int HID_API_EXPORT HID_API_CALL hid_read_timeout(hid_device *dev,
 		} else
 			register_device_read_error_format(dev,
 			    "error while reading: %s", strerror(errno));
-	} else
+	} else if (rep_id != 0)
 		n += 1;
 
 	return n;
@@ -949,6 +986,52 @@ int HID_API_EXPORT HID_API_CALL hid_set_nonblocking(hid_device *dev,
 {
 	dev->blocking = !nonblock;
 	return 0;
+}
+
+/* uhid(4) queues a fixed number of reports, nothing to resize. */
+int HID_API_EXPORT HID_API_CALL hid_set_num_input_buffers(hid_device *dev,
+    int num_buffers)
+{
+	if (num_buffers <= 0 || num_buffers > HID_API_MAX_NUM_INPUT_BUFFERS) {
+		register_device_error(dev, "num_buffers out of range");
+		return -1;
+	}
+	register_device_error(dev, NULL);
+	return 0;
+}
+
+void HID_API_EXPORT HID_API_CALL hid_read_interrupt(hid_device *dev)
+{
+	const char one = 1;
+	ssize_t n;
+
+	__atomic_store_n(&dev->interrupted, 1, __ATOMIC_RELEASE);
+	/* EAGAIN: the pipe already holds a wake up. */
+	do {
+		n = write(dev->interrupt_pipe[1], &one, 1);
+	} while (n == -1 && errno == EINTR);
+}
+
+int HID_API_EXPORT HID_API_CALL hid_is_read_interrupted(hid_device *dev)
+{
+	return __atomic_load_n(&dev->interrupted, __ATOMIC_ACQUIRE);
+}
+
+void HID_API_EXPORT HID_API_CALL hid_read_clear_interrupt(hid_device *dev)
+{
+	char buf[64];
+	ssize_t n;
+
+	do {
+		n = read(dev->interrupt_pipe[0], buf, sizeof(buf));
+	} while (n > 0 || (n == -1 && errno == EINTR));
+	__atomic_store_n(&dev->interrupted, 0, __ATOMIC_RELEASE);
+}
+
+int HID_API_EXPORT HID_API_CALL hid_send_output_report(hid_device *dev,
+    const unsigned char *data, size_t length)
+{
+	return set_report(dev, data, length, UHID_OUTPUT_REPORT);
 }
 
 int HID_API_EXPORT HID_API_CALL hid_send_feature_report(hid_device *dev,
@@ -981,6 +1064,8 @@ void HID_API_EXPORT HID_API_CALL hid_close(hid_device *dev)
 
 	for (size_t i = 0; i < dev->poll_handles_length; i++)
 		close(dev->poll_handles[i].fd);
+	close(dev->interrupt_pipe[0]);
+	close(dev->interrupt_pipe[1]);
 
 	free(dev);
 }
@@ -996,7 +1081,7 @@ int HID_API_EXPORT_CALL hid_get_manufacturer_string(hid_device *dev,
 	}
 
 	hdi = hid_get_device_info(dev);
-	if (!dev)
+	if (!hdi)
 		return -1;
 
 	if (hdi->manufacturer_string) {
@@ -1020,7 +1105,7 @@ int HID_API_EXPORT_CALL hid_get_product_string(hid_device *dev,
 	}
 
 	hdi = hid_get_device_info(dev);
-	if (!dev)
+	if (!hdi)
 		return -1;
 
 	if (hdi->product_string) {
@@ -1044,7 +1129,7 @@ int HID_API_EXPORT_CALL hid_get_serial_number_string(hid_device *dev,
 	}
 
 	hdi = hid_get_device_info(dev);
-	if (!dev)
+	if (!hdi)
 		return -1;
 
 	if (hdi->serial_number) {

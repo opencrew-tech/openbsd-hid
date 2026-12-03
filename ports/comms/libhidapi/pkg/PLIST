@@ -13,6 +13,7 @@ lib/cmake/hidapi/libhidapi.cmake
 @lib lib/libhidapi.so.${LIBhidapi_VERSION}
 lib/pkgconfig/hidapi-libusb.pc
 lib/pkgconfig/hidapi-openbsd.pc
+lib/pkgconfig/hidapi.pc
 share/doc/hidapi/
 share/doc/hidapi/AUTHORS.txt
 share/doc/hidapi/LICENSE-bsd.txt

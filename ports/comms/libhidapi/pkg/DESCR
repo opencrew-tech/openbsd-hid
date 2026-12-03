@@ -1,5 +1,4 @@
 HIDAPI is a multi-platform library which allows an application to interface
 with USB and Bluetooth HID-Class devices on Windows, Linux, FreeBSD, and Mac OS
-X. On OpenBSD (like on FreeBSD), the backend uses libusb-1.0 to communicate
-directly to a USB device. This back-end will of course not work with Bluetooth
-devices.
+X. On OpenBSD, libhidapi uses uhid(4); a libusb-1.0 backend is also provided
+as libhidapi-libusb.

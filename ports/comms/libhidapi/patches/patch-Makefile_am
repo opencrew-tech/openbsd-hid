@@ -3,16 +3,16 @@ disable hidraw (not supported on OpenBSD)
 Index: Makefile.am
 --- Makefile.am.orig
 +++ Makefile.am
-@@ -8,7 +8,7 @@ pkgconfigdir=$(libdir)/pkgconfig
- endif
+@@ -10,7 +10,7 @@ endif
+ pkgconfig_DATA=pc/hidapi.pc
  
  if OS_LINUX
--pkgconfig_DATA=pc/hidapi-hidraw.pc pc/hidapi-libusb.pc
-+pkgconfig_DATA=pc/hidapi-libusb.pc
- else
- pkgconfig_DATA=pc/hidapi.pc
+-pkgconfig_DATA += pc/hidapi-hidraw.pc pc/hidapi-libusb.pc
++pkgconfig_DATA += pc/hidapi-libusb.pc
  endif
-@@ -16,7 +16,7 @@ endif
+ 
+ if OS_DARWIN
+@@ -36,7 +36,7 @@ endif
  SUBDIRS=
  
  if OS_LINUX

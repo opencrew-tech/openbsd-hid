@@ -1,7 +1,7 @@
 Index: CMakeLists.txt
 --- CMakeLists.txt.orig
 +++ CMakeLists.txt
-@@ -45,6 +45,9 @@ elseif(NOT WIN32)
+@@ -49,6 +49,9 @@ elseif(NOT WIN32)
      if(CMAKE_SYSTEM_NAME MATCHES "NetBSD")
          option(HIDAPI_WITH_NETBSD "Build NetBSD/UHID implementation of HIDAPI" ON)
      endif()

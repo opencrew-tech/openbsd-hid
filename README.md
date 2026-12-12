@@ -3,8 +3,8 @@
 
 ## Description
 
-Work in progress project to improve the uhid "situation" on OpenBSD.
-It contains kernel patches and a new OpenBSD backend for libhidapi.
+Work in progress project to improve the uhid "situation" on OpenBSD:
+a uhid(4) backend for libhidapi, and the ports that use it.
 
 Ported and tested softwares:
 - **OpenRGB**: Tested with multiple Corsair keyboards.
@@ -24,16 +24,18 @@ controlling a Corsair Gaming K70 RGB RAPIDFIRE</i></p>
 </div>
 
 
-## Patches
+## Kernel
 
-The following kernel patches are in `patches/` folder, against -current.
-They are independent and apply in any order.
+All the kernel changes are in OpenBSD -current (December 2026).
 
-* `add-ioctl-get-interface.diff` : Add the USB_GET_INTERFACE_ID ioctl to retrieve the USB interface of a uhid device.
-* `fix-input-feature-report.diff` : Only send output reports over the interrupt OUT pipe.
-* `rewrite-report-ring.diff` : Queue whole input reports only, one report per read(2).
+The backend needs these ones:
 
-
+* the `USB_GET_INTERFACE_ID` ioctl
+* output reports over the interrupt OUT pipe, feature reports over the
+  control pipe
+* one whole report per read(2)
+* report IDs above 127
+* `USB_GET_REPORT` on numbered reports
 
 ## Ports
 

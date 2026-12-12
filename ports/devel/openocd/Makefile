@@ -1,0 +1,56 @@
+COMMENT =	Open On-Chip Debugging
+
+DISTNAME =	openocd-0.12.0
+REVISION =	0
+CATEGORIES =	devel
+
+HOMEPAGE =	https://openocd.sourceforge.net/
+
+# GPLv2
+PERMIT_PACKAGE =	Yes
+
+WANTLIB += c ftdi1 hidapi jim m pthread usb-1.0 util
+
+SITES =		${SITE_SOURCEFORGE:=openocd/}
+EXTRACT_SUFX =	.tar.bz2
+
+CONFIGURE_STYLE = gnu
+CONFIGURE_ARGS = --disable-werror \
+		--disable-wextra \
+		--enable-armjtagew \
+		--enable-at91rm9200 \
+		--enable-ep93xx \
+		--enable-ftdi \
+		--enable-jlink \
+		--enable-presto_libftdi \
+		--enable-rlink \
+		--enable-usbprog \
+		--enable-vsllink \
+		--enable-ulink \
+		--enable-stlink \
+		--enable-ti-icdi \
+		--enable-usb-blaster-2 \
+		--enable-usb-blaster \
+		--enable-osbdm \
+		--enable-opendous \
+		--enable-openjtag \
+		--enable-cmsis-dap \
+		--enable-presto \
+		--enable-aice \
+		--enable-buspirate \
+		--disable-internal-jimtcl \
+		--disable-doxygen-html \
+		--without-capstone
+
+CONFIGURE_ENV =	CPPFLAGS="-I${LOCALBASE}/include -I${LOCALBASE}/include/jim" \
+		LDFLAGS="-L${LOCALBASE}/lib -pthread"
+
+LIB_DEPENDS =	comms/libhidapi \
+		devel/libftdi1 \
+		lang/jimtcl>=0.81
+
+USE_GMAKE =	Yes
+# Fails to link main.o and libopenocd.a properly resulting in undefined reference in the gdb_server.o
+USE_LIBTOOL =	gnu
+
+.include <bsd.port.mk>

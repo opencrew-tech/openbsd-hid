@@ -8,9 +8,7 @@ PKGNAME =	libhidapi-${V}
 
 DIST_TUPLE =	github libusb hidapi hidapi-${V} .
 
-SHARED_LIBS +=	hidapi-libusb		1.2 # 0.0
-SHARED_LIBS +=	hidapi-openbsd		1.2 # 0.0
-SHARED_LIBS +=	hidapi			1.2 # 0.0
+SHARED_LIBS +=	hidapi			2.0 # 0.0
 
 CATEGORIES =	comms
 
@@ -18,14 +16,12 @@ CATEGORIES =	comms
 # chosen at the discretion of the user of HIDAPI
 PERMIT_PACKAGE =	Yes
 
-WANTLIB += c iconv pthread usb-1.0
+WANTLIB += c pthread
 
 MODULES =	devel/cmake
 
-LIB_DEPENDS =	converters/libiconv \
-		devel/libusb1
-
-CONFIGURE_ARGS+=-DHIDAPI_BUILD_HIDTEST=ON
+CONFIGURE_ARGS +=	-DHIDAPI_BUILD_HIDTEST=ON \
+			-DHIDAPI_WITH_LIBUSB=OFF
 
 DOCDIR =	${PREFIX}/share/doc/hidapi
 
@@ -37,8 +33,6 @@ post-extract:
 post-install:
 	${INSTALL_DATA_DIR} ${DOCDIR}
 	cd ${WRKSRC}; ${INSTALL_DATA} LICENSE* README.md AUTHORS.txt ${DOCDIR}/
-	ln -sf libhidapi-openbsd.so.${LIBhidapi-openbsd_VERSION} \
-		${PREFIX}/lib/libhidapi.so.${LIBhidapi-openbsd_VERSION}
 
 do-test:
 	cd ${WRKBUILD}/hidtest && ./hidtest

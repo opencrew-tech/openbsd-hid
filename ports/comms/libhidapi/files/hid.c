@@ -7,6 +7,9 @@
 
  Copyright 2023, All Rights Reserved.
 
+ OpenBSD backend:
+ Copyright 2024-2026 Jonathan Armani <armani@openbsd.org>
+
  At the discretion of the user of this library,
  this software may be licensed under the terms of the
  GNU General Public License v3, a BSD-Style license, or the
@@ -245,6 +248,50 @@ static uint32_t get_hid_report_bytes(const uint8_t *rpt, size_t len,
 		);
 	else
 		return 0;
+}
+
+/*
+ * Returns the size in bytes of the report of the given main item
+ * (0x80 Input, 0x90 Output, 0xb0 Feature) and report ID, without the
+ * report ID byte, or 0 if the descriptor has none.
+ */
+static size_t get_hid_report_size(const uint8_t *report_descriptor,
+    uint32_t size, uint8_t main_item, int report_id)
+{
+	uint32_t report_size = 0, report_count = 0, bits = 0;
+	unsigned int pos = 0;
+	int data_len, key_size, id = 0;
+	uint8_t key;
+
+	while (pos < size) {
+		key = report_descriptor[pos];
+		if (!get_hid_item_size(report_descriptor, size, pos,
+		    &data_len, &key_size))
+			break;
+		switch (key & 0xfc) {
+		case 0x74: /* Report Size 6.2.2.7 (Global) */
+			report_size = get_hid_report_bytes(report_descriptor,
+			    size, data_len, pos);
+			break;
+		case 0x94: /* Report Count 6.2.2.7 (Global) */
+			report_count = get_hid_report_bytes(report_descriptor,
+			    size, data_len, pos);
+			break;
+		case 0x84: /* Report ID 6.2.2.7 (Global) */
+			id = get_hid_report_bytes(report_descriptor, size,
+			    data_len, pos);
+			break;
+		case 0x80: /* Input 6.2.2.4 (Main) */
+		case 0x90: /* Output 6.2.2.4 (Main) */
+		case 0xb0: /* Feature 6.2.2.4 (Main) */
+			if ((key & 0xfc) == main_item && id == report_id)
+				bits += report_size * report_count;
+			break;
+		}
+		pos += data_len + key_size;
+	}
+
+	return (bits + 7) / 8;
 }
 
 /*
@@ -542,6 +589,7 @@ static int set_report(hid_device *dev, const uint8_t *data, size_t length,
 		return -1;
 	}
 
+	register_device_error(dev, NULL);
 	return (int) (length + 1);
 }
 
@@ -549,6 +597,9 @@ static int get_report(hid_device *dev, uint8_t *data, size_t length, int report)
 {
 	int device_handle;
 	struct usb_ctl_report ucr;
+	struct usb_ctl_report_desc ucrd;
+	size_t report_size;
+	uint8_t report_id;
 
 	if (length < 1) {
 		register_device_error(dev,
@@ -556,19 +607,29 @@ static int get_report(hid_device *dev, uint8_t *data, size_t length, int report)
 		return -1;
 	}
 
-	device_handle = dev->report_handles[*data];
+	report_id = *data;
+	device_handle = dev->report_handles[report_id];
 	if (device_handle < 0) {
 		register_device_error_format(dev,
-		    "unsupported report id: %hhu", *data);
+		    "unsupported report id: %hhu", report_id);
 		return -1;
 	}
 
 	length--;
 	data++;
 
-	if (length > sizeof(ucr.ucr_data)) {
-		length = sizeof(ucr.ucr_data);
+	ucrd.ucrd_size = 0;
+	if (ioctl(device_handle, USB_GET_REPORT_DESC, &ucrd) == -1) {
+		register_device_error_format(dev,
+		    "ioctl(USB_GET_REPORT_DESC): %s", strerror(errno));
+		return -1;
 	}
+	report_size = get_hid_report_size(ucrd.ucrd_data, ucrd.ucrd_size,
+	    report == UHID_INPUT_REPORT ? 0x80 : 0xb0, report_id);
+	if (length > report_size)
+		length = report_size;
+	if (length > sizeof(ucr.ucr_data))
+		length = sizeof(ucr.ucr_data);
 
 	ucr.ucr_report = report;
 
@@ -579,6 +640,7 @@ static int get_report(hid_device *dev, uint8_t *data, size_t length, int report)
 	}
 
 	memcpy(data, ucr.ucr_data, length);
+	register_device_error(dev, NULL);
 	return (int) (length + 1);
 }
 
@@ -609,6 +671,7 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(
 	struct usb_device_info udi;
 	struct usb_ctl_report_desc ucrd;
 	struct hid_device_info *node;
+	int busy = 0;
 
 	if (hidapi_hid_init() == -1)
 		return NULL;
@@ -620,6 +683,8 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(
 		snprintf(devpath, sizeof(devpath), "/dev/uhid%d", i);
 		uhid = open(devpath, O_RDONLY | O_CLOEXEC);
 		if (uhid < 0) {
+			if (errno == EBUSY)
+				busy = 1;
 			continue;
 		}
 
@@ -676,6 +741,10 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(
 		while (hed.end->next)
 			hed.end = hed.end->next;
 	}
+	if (hed.root == NULL)
+		register_global_error(busy ?
+		    "No HID devices found, some are busy" :
+		    "No HID devices found");
 	return hed.root;
 }
 
@@ -861,7 +930,7 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 	return dev;
 
 err:
-	for (i = 0; i < dev->poll_handles_length; i++)
+	for (i = 0; (size_t)i < dev->poll_handles_length; i++)
 		close(dev->poll_handles[i].fd);
 	close(dev->interrupt_pipe[0]);
 	close(dev->interrupt_pipe[1]);
@@ -892,8 +961,12 @@ int HID_API_EXPORT HID_API_CALL hid_write(hid_device *dev,
 	data++;
 
 	res = write(device_handle, data, length);
-	register_device_error(dev, (res == -1)? strerror(errno): NULL);
-	return res;
+	if (res == -1) {
+		register_device_error(dev, strerror(errno));
+		return -1;
+	}
+	register_device_error(dev, NULL);
+	return res + 1;
 }
 
 int HID_API_EXPORT HID_API_CALL hid_read_timeout(hid_device *dev,
@@ -1091,6 +1164,7 @@ int HID_API_EXPORT_CALL hid_get_manufacturer_string(hid_device *dev,
 		string[0] = L'\0';
 	}
 
+	register_device_error(dev, NULL);
 	return 0;
 }
 
@@ -1115,6 +1189,7 @@ int HID_API_EXPORT_CALL hid_get_product_string(hid_device *dev,
 		string[0] = L'\0';
 	}
 
+	register_device_error(dev, NULL);
 	return 0;
 }
 
@@ -1139,6 +1214,7 @@ int HID_API_EXPORT_CALL hid_get_serial_number_string(hid_device *dev,
 		string[0] = L'\0';
 	}
 
+	register_device_error(dev, NULL);
 	return 0;
 }
 
@@ -1151,8 +1227,10 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_get_device_info(
 	int use_ucrd;
 	struct hid_device_info *hdi;
 
-	if (dev->device_info)
+	if (dev->device_info) {
+		register_device_error(dev, NULL);
 		return dev->device_info;
+	}
 
 	if (ioctl(dev->device_handle, USB_GET_DEVICEINFO, &udi) == -1) {
 		register_device_error_format(dev,
@@ -1175,12 +1253,14 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_get_device_info(
 
 	dev->device_info = hdi;
 
+	register_device_error(dev, NULL);
 	return hdi;
 }
 
 int HID_API_EXPORT_CALL hid_get_indexed_string(hid_device *dev,
     int string_index, wchar_t *string, size_t maxlen)
 {
+	register_device_error(dev, "hid_get_indexed_string: not supported");
 	return -1;
 }
 
@@ -1201,6 +1281,7 @@ int HID_API_EXPORT_CALL hid_get_report_descriptor(hid_device *dev,
 
 	memcpy(buf, ucrd.ucrd_data, buf_size);
 
+	register_device_error(dev, NULL);
 	return (int) buf_size;
 }
 

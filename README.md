@@ -39,35 +39,24 @@ The backend needs these ones:
 
 ## Ports
 
-The following ports are in `ports/` folder:
+`ports/` holds full port directories, to copy into a ports tree.
 
-* `audio/mixxx` and its dependencies
-* `comms/libhidapi` with the new backend
-* `sysutils/openrgb`
+`comms/libhidapi` is hidapi 0.16.0 with the uhid backend. It installs
+one library, `libhidapi`, and drops the libusb backend, which goes
+through ugen(4) and so cannot reach the devices uhidev(4) has claimed.
 
-### libhidapi consumers to check
+New ports using it:
 
-`libhidapi.so` and `hidapi.pc` now point at the uhid backend, so these
-switch from libusb to uhid on their own:
+* `audio/mixxx` and its dependencies, tested with a Traktor Kontrol
+  S2 MK3
+* `sysutils/openrgb`, tested with Corsair keyboards
+* `comms/py-hid`
 
-| Port | Finds hidapi through | To check |
-|---|---|---|
-| devel/openocd | `pkg-config hidapi` | build, `ldd`, CMSIS-DAP adapters over HID |
-| devel/libsigrok | `pkg-config hidapi` | build, `ldd`, HID cable multimeters |
-| emulators/dolphin | `find_library(hidapi)` | build, `ldd`, Wiimote and gamepads |
-| comms/py-hid | `dlopen()` of `libhidapi.so` | `import hid` and enumeration, no rebuild |
+Ports of the tree that linked `hidapi-libusb`, moved to `hidapi`, not
+tested yet:
 
-These name `hidapi-libusb` and stay on libusb, which goes through ugen(4)
-and so cannot read devices attached to uhidev(4):
-
-| Port | To check |
-|---|---|
-| audio/mixxx | switch to `hidapi-openbsd` (WANTLIB and `Findhidapi.cmake`), Traktor S2 MK3 |
-| cad/prusaslicer | switch to `hidapi-openbsd` or not (3D mice), still builds |
-| x11/kde-plasma/kdeplasma-addons | switch to `hidapi-openbsd` or not, still builds |
-
-Already on `hidapi-openbsd`:
-
-| Port | To check |
-|---|---|
-| sysutils/openrgb | builds against 0.16, K70 RGB control with patches 1 and 2 |
+* `cad/prusaslicer`
+* `comms/sigrok/libsigrok`
+* `devel/openocd`
+* `emulators/dolphin`
+* `x11/kde-plasma/kdeplasma-addons`

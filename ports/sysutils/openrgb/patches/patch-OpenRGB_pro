@@ -47,7 +47,7 @@ Index: OpenRGB.pro
 +    -lmbedx509                                                                                  \
 +    -lmbedtls                                                                                   \
 +    -lmbedcrypto                                                                                \
-+    -lhidapi-openbsd                                                                            \
++    -lhidapi                                                                                    \
 +
 +    DEFINES += USE_HID_USAGE
 +    DEFINES += OPENRGB_EXTRA_PLUGIN_DIRECTORY=\\"\"\"$$PREFIX/openrgb/plugins\\"\"\"

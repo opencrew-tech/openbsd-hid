@@ -16,7 +16,7 @@ MAINTAINER=	Fabien Romano <fabien@openbsd.org>
 #GPLv2
 PERMIT_PACKAGE=	Yes
 
-WANTLIB += ${COMPILER_LIBCXX} GL Qt5Core Qt5Gui Qt5Widgets c hidapi-openbsd
+WANTLIB += ${COMPILER_LIBCXX} GL Qt5Core Qt5Gui Qt5Widgets c hidapi
 WANTLIB += m mbedcrypto mbedtls mbedx509 usb-1.0
 
 FIX_CRLF_FILES= \

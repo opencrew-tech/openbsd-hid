@@ -15,7 +15,7 @@ target_link_libraries(hidapi_openbsd PRIVATE Threads::Threads)
 set_target_properties(hidapi_openbsd
     PROPERTIES
         EXPORT_NAME "openbsd"
-        OUTPUT_NAME "hidapi-openbsd"
+        OUTPUT_NAME "hidapi"
         VERSION ${PROJECT_VERSION}
         SOVERSION ${PROJECT_VERSION_MAJOR}
         PUBLIC_HEADER "${HIDAPI_PUBLIC_HEADERS}"
@@ -23,8 +23,6 @@ set_target_properties(hidapi_openbsd
 
 # compatibility with find_package()
 add_library(hidapi::openbsd ALIAS hidapi_openbsd)
-# compatibility with raw library link
-add_library(hidapi-openbsd ALIAS hidapi_openbsd)
 
 if(HIDAPI_INSTALL_TARGETS)
     install(TARGETS hidapi_openbsd EXPORT hidapi
@@ -33,9 +31,3 @@ if(HIDAPI_INSTALL_TARGETS)
         PUBLIC_HEADER DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/hidapi"
     )
 endif()
-
-hidapi_configure_pc("${PROJECT_ROOT}/pc/hidapi-backend-specific.pc.in"
-    OUTPUT_NAME "hidapi-openbsd"
-    LIBRARY_NAME "hidapi-openbsd"
-    DESCRIPTION "C Library for USB/Bluetooth HID device access from Linux, Mac OS X, FreeBSD, and Windows. This is the openbsd implementation."
-)

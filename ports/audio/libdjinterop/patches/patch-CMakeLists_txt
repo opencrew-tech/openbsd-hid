@@ -1,0 +1,14 @@
+No -Werror: new clang warnings break the build (date.h, tests).
+
+Index: CMakeLists.txt
+--- CMakeLists.txt.orig
++++ CMakeLists.txt
+@@ -33,7 +33,7 @@ else()
+     # use every variable in the public headers.  Is there a better way?
+     # Disabling -Wunused-but-set-variable owing to XCode triggering on this
+     # in the SQLite amalgamation.
+-    add_compile_options("-Wall" "-Wpedantic" "-Wno-unused-variable" "-Wno-unused-but-set-variable" "-Werror")
++    add_compile_options("-Wall" "-Wpedantic" "-Wno-unused-variable" "-Wno-unused-but-set-variable")
+ endif()
+ 
+ # Build shared a library by default.

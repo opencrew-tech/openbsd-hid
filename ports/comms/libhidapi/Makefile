@@ -25,7 +25,6 @@ CONFIGURE_ARGS +=	-DHIDAPI_BUILD_HIDTEST=ON \
 
 DOCDIR =	${PREFIX}/share/doc/hidapi
 
-
 post-extract:
 	@mkdir ${WRKSRC}/openbsd
 	@cp ${FILESDIR}/{CMakeLists.txt,hid.c} ${WRKSRC}/openbsd/

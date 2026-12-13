@@ -52,6 +52,10 @@ New ports using it:
 * `sysutils/openrgb`, tested with Corsair keyboards
 * `comms/py-hid`
 
+`audio/portaudio-svn` is the port of the tree with a fixed sndio
+backend: real latency and timestamps, xrun reporting, working stop,
+abort and blocking API. Mixxx needs it for usable audio.
+
 Ports of the tree that linked `hidapi-libusb`, moved to `hidapi`, not
 tested yet:
 
